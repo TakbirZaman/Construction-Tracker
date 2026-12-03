@@ -28,6 +28,7 @@ export const AuthProvider = ({ children }) => {
     const { data } = await authAPI.login({ email, password });
     localStorage.setItem('ct_token', data.token);
     localStorage.setItem('ct_user', JSON.stringify(data.user));
+    window.dispatchEvent(new Event('auth:changed'));
     setUser(data.user);
     return data.user;
   }, []);
@@ -35,6 +36,7 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(() => {
     localStorage.removeItem('ct_token');
     localStorage.removeItem('ct_user');
+    window.dispatchEvent(new Event('auth:changed'));
     setUser(null);
   }, []);
 
