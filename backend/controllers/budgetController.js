@@ -77,8 +77,8 @@ export const updateBudgetEntry = async (req, res, next) => {
         date = COALESCE($5, date),
         notes = COALESCE($6, notes),
         updated_at = NOW()
-       WHERE id = $7 RETURNING *`,
-      [category, description, planned_cost, actual_cost, date || null, notes, req.params.id]
+       WHERE id = $7 AND project_id = $8 RETURNING *`,
+      [category, description, planned_cost, actual_cost, date || null, notes, req.params.id, req.params.projectId]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Budget entry not found' });
     res.json(rows[0]);
@@ -87,7 +87,7 @@ export const updateBudgetEntry = async (req, res, next) => {
 
 export const deleteBudgetEntry = async (req, res, next) => {
   try {
-    const { rows } = await queryWithRetry('DELETE FROM budget_entries WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await queryWithRetry('DELETE FROM budget_entries WHERE id = $1 AND project_id = $2 RETURNING id', [req.params.id, req.params.projectId]);
     if (!rows[0]) return res.status(404).json({ error: 'Budget entry not found' });
     res.json({ message: 'Budget entry deleted successfully' });
   } catch (err) { next(err); }
