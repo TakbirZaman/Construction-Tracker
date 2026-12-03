@@ -135,11 +135,19 @@ process.on('SIGINT', shutdown);
 wss.on('close', () => clearInterval(heartbeat));
 
 // Broadcast utility
-export const broadcast = (event, data) => {
+export const broadcast = (event, data, recipientUserIds = []) => {
+  // Real-time updates must be explicitly scoped to their intended recipients.
+  if (!Array.isArray(recipientUserIds) || recipientUserIds.length === 0) return 0;
+  const allowed = new Set(recipientUserIds.map(String));
   const message = JSON.stringify({ type: event, data, timestamp: new Date().toISOString() });
+  let delivered = 0;
   clients.forEach((client) => {
-    if (client.readyState === 1) client.send(message);
+    if (client.readyState === 1 && allowed.has(String(client.user?.id))) {
+      client.send(message);
+      delivered += 1;
+    }
   });
+  return delivered;
 };
 
 // ─── Security Middleware ──────────────────────────────────────────────────────
