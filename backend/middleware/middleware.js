@@ -22,7 +22,8 @@ export const errorHandler = (err, req, res, next) => {
   if (err.code === '23514') {
     return res.status(400).json({ error: 'Value violates check constraint' });
   }
-  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+  res.status(status).json({ error: status === 500 ? 'Internal server error' : (err.message || 'Request failed') });
 };
 
 export const notFound = (req, res) => {
