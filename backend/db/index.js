@@ -151,7 +151,11 @@ export async function runMigrations() {
       );
     `);
     console.log('Database migrations completed');
-    await seedData(client);
+    if (process.env.SEED_DEMO_DATA === 'true' && process.env.NODE_ENV !== 'production') {
+      await seedData(client);
+    } else {
+      console.log('Demo seeding skipped (set SEED_DEMO_DATA=true in non-production to opt in).');
+    }
   } catch (err) {
     console.error('Migration error:', err.message);
     throw err;
@@ -183,10 +187,7 @@ async function ensureDemoAccounts(client) {
     ('Jamal Mia',    'jamal@constructtrack.com',           $3, 'worker',  '🚜', '+880 1713-200014', 'site_ops',   'CT-214', 'Uttarkhan, Dhaka',  'Crane operator with heavy lifting certification'),
     ('Farhana Yasmin','farhana@constructtrack.com',        $3, 'worker',  '📐', '+880 1713-200015', 'design',     'CT-215', 'Gulshan, Dhaka',    'Survey and layout specialist, total station expert'),
     ('Monir Hossain', 'monir@constructtrack.com',          $3, 'worker',  '🔩', '+880 1713-200016', 'site_ops',   'CT-216', 'Shahbagh, Dhaka',   'Steel reinforcement tying and welding specialist')
-    ON CONFLICT (email) DO UPDATE SET
-      password = EXCLUDED.password,
-      role = EXCLUDED.role,
-      name = EXCLUDED.name
+    ON CONFLICT (email) DO NOTHING
   `, [adminPassword, managerPassword, workerPassword]);
   console.log('✅ Demo accounts verified/created (8 workers, 5 managers, 2 admins)');
 }
