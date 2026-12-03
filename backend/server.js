@@ -23,6 +23,18 @@ dotenv.config();
 const app = express();
 const server = createServer(app);
 
+const isProduction = process.env.NODE_ENV === 'production';
+if (isProduction) {
+  const missingProductionConfig = ['DATABASE_URL', 'JWT_SECRET', 'CORS_ORIGIN']
+    .filter((key) => !process.env[key] || process.env[key].trim() === '');
+  if (missingProductionConfig.length) {
+    throw new Error(`Missing required production configuration: ${missingProductionConfig.join(', ')}`);
+  }
+  if (process.env.JWT_SECRET === 'your-super-secret-jwt-key-change-in-production') {
+    throw new Error('JWT_SECRET is still set to the example placeholder. Configure a unique secret before production startup.');
+  }
+}
+
 // ─── WebSocket Server ─────────────────────────────────────────────────────────
 const wss = new WebSocketServer({ server });
 const clients = new Set();
@@ -124,10 +136,10 @@ if (process.env.RENDER_EXTERNAL_URL) {
   corsOrigins.push(process.env.RENDER_EXTERNAL_URL);
 }
 
-const isProduction = process.env.NODE_ENV === 'production';
-
 app.use(cors({
-  origin: isProduction ? true : corsOrigins,
+  // Always use an explicit allowlist. Reflecting arbitrary origins in production
+  // would allow untrusted websites to make credentialed cross-origin requests.
+  origin: corsOrigins,
   credentials: true,
 }));
 app.use(express.json({ limit: '10mb' }));
