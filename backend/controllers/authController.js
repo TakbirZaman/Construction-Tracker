@@ -30,13 +30,14 @@ export const login = async (req, res, next) => {
 
 export const register = async (req, res, next) => {
   try {
-    const { name, email, password, role = 'worker', avatar = '👷' } = req.body;
+    const { name, email, password, avatar = '👷' } = req.body;
+    const role = 'worker'; // Public self-registration must never grant elevated roles.
 
     if (!name || !email || !password)
       return res.status(400).json({ error: 'Name, email and password are required' });
 
-    if (password.length < 6)
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (password.length < 12)
+      return res.status(400).json({ error: 'Password must be at least 12 characters' });
 
     // ── Check for duplicate email ──────────────────────────────────────────
     const { rows: existing } = await queryWithRetry(
@@ -76,8 +77,8 @@ export const changePassword = async (req, res, next) => {
     if (!currentPassword || !newPassword)
       return res.status(400).json({ error: 'Current and new password are required' });
 
-    if (newPassword.length < 6)
-      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    if (newPassword.length < 12 || newPassword.length > 128)
+      return res.status(400).json({ error: 'New password must be between 12 and 128 characters' });
 
     const { rows } = await queryWithRetry('SELECT password FROM users WHERE id = $1', [req.user.id]);
 

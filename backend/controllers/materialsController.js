@@ -33,8 +33,8 @@ export const getMaterialById = async (req, res, next) => {
           ELSE 0
         END as usage_percentage,
         (quantity_ordered * unit_cost) as total_cost
-       FROM materials WHERE id = $1`,
-      [req.params.id]
+       FROM materials WHERE id = $1 AND project_id = $2`,
+      [req.params.id, req.params.projectId]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Material not found' });
     res.json(rows[0]);
@@ -68,8 +68,8 @@ export const updateMaterial = async (req, res, next) => {
         supplier = COALESCE($6, supplier),
         notes = COALESCE($7, notes),
         updated_at = NOW()
-       WHERE id = $8 RETURNING *`,
-      [name, unit, quantity_ordered, quantity_used, unit_cost, supplier, notes, req.params.id]
+       WHERE id = $8 AND project_id = $9 RETURNING *`,
+      [name, unit, quantity_ordered, quantity_used, unit_cost, supplier, notes, req.params.id, req.params.projectId]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Material not found' });
     res.json(rows[0]);
@@ -78,7 +78,7 @@ export const updateMaterial = async (req, res, next) => {
 
 export const deleteMaterial = async (req, res, next) => {
   try {
-    const { rows } = await queryWithRetry('DELETE FROM materials WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await queryWithRetry('DELETE FROM materials WHERE id = $1 AND project_id = $2 RETURNING id', [req.params.id, req.params.projectId]);
     if (!rows[0]) return res.status(404).json({ error: 'Material not found' });
     res.json({ message: 'Material deleted successfully' });
   } catch (err) { next(err); }

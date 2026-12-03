@@ -3,13 +3,14 @@ import { queryWithRetry } from '../db/index.js';
 
 export const authenticate = async (req, res, next) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const authHeader = req.headers.authorization || '';
+    if (!authHeader.startsWith('Bearer ') || authHeader.length > 4103) {
       return res.status(401).json({ error: 'No token provided' });
     }
 
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const token = authHeader.slice(7).trim();
+    if (!token || token.includes(' ')) return res.status(401).json({ error: 'Invalid or expired token' });
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
     const { rows } = await queryWithRetry(
       'SELECT id, name, email, role, avatar, is_active, phone, department, employee_id, location, bio FROM users WHERE id = $1',
