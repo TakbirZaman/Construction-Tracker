@@ -31,8 +31,10 @@ export const createUser = async (req, res, next) => {
     if (!name || !email || !password)
       return res.status(400).json({ error: 'Name, email and password are required' });
 
-    if (password.length < 6)
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || password.length < 12 || password.length > 128)
+      return res.status(400).json({ error: 'Password must be between 12 and 128 characters' });
+    if (!['admin', 'manager', 'worker'].includes(role))
+      return res.status(400).json({ error: 'Invalid user role' });
 
     const { rows: existing } = await queryWithRetry(
       'SELECT id FROM users WHERE email = $1',
@@ -60,7 +62,13 @@ export const createUser = async (req, res, next) => {
 
 export const updateUser = async (req, res, next) => {
   try {
-    const { name, email, role, avatar, is_active, phone, department, employee_id, location, bio } = req.body;
+    const { name, email, role, avatar, is_active, phone, department, employee_id, location, bio } = req.body || {};
+    if (role !== undefined && !['admin', 'manager', 'worker'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid user role' });
+    }
+    if (is_active !== undefined && typeof is_active !== 'boolean') {
+      return res.status(400).json({ error: 'is_active must be a boolean' });
+    }
 
     if (email) {
       const { rows: existing } = await queryWithRetry(
