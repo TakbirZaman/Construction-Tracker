@@ -16,8 +16,14 @@ export const WSProvider = ({ children }) => {
         ? import.meta.env.VITE_API_URL.replace(/^http/, 'ws')
         : `${protocol}//${window.location.host}/ws`);
 
+    const token = localStorage.getItem('ct_token');
+    if (!token) {
+      retryRef.current = setTimeout(connect, 5000);
+      return;
+    }
+
     try {
-      wsRef.current = new WebSocket(url);
+      wsRef.current = new WebSocket(url, ['bearer', token]);
 
       wsRef.current.onopen = () => {
         setConnected(true);
