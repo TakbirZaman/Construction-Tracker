@@ -30,13 +30,14 @@ export const login = async (req, res, next) => {
 
 export const register = async (req, res, next) => {
   try {
-    const { name, email, password, role = 'worker', avatar = '👷' } = req.body;
+    const { name, email, password, avatar = '👷' } = req.body;
+    const role = 'worker'; // Public self-registration must never grant elevated roles.
 
     if (!name || !email || !password)
       return res.status(400).json({ error: 'Name, email and password are required' });
 
-    if (password.length < 6)
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (password.length < 12)
+      return res.status(400).json({ error: 'Password must be at least 12 characters' });
 
     // ── Check for duplicate email ──────────────────────────────────────────
     const { rows: existing } = await queryWithRetry(
