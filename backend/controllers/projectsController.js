@@ -133,6 +133,7 @@ export const deleteProject = async (req, res, next) => {
 export const getProjectStats = async (req, res, next) => {
   try {
     const access = projectAccess(req.user, 'projects', 1);
+    const joinedAccess = projectAccess(req.user, 'p', 1);
     const { rows: stats } = await queryWithRetry(`
       SELECT
         COUNT(*) as total_projects,
@@ -148,8 +149,8 @@ export const getProjectStats = async (req, res, next) => {
           ELSE 0
         END), 0) as avg_progress
       FROM projects
-      WHERE TRUE${access.sql}
-    `, access.params);
+      WHERE TRUE${joinedAccess.sql}
+    `, joinedAccess.params);
 
     const { rows: budgetByCategory } = await queryWithRetry(`
       SELECT
