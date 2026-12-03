@@ -47,7 +47,7 @@ server.on('upgrade', async (req, socket, head) => {
     const requestUrl = new URL(req.url || '/', 'http://localhost');
     const origin = req.headers.origin;
     if (requestUrl.pathname !== '/ws' || !origin || !corsOrigins.includes(origin)) {
-      socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }
@@ -55,7 +55,7 @@ server.on('upgrade', async (req, socket, head) => {
     const bearerIndex = offered.indexOf('bearer');
     const token = bearerIndex >= 0 ? offered[bearerIndex + 1] : null;
     if (!token || token.length > 4096) {
-      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }
@@ -65,7 +65,7 @@ server.on('upgrade', async (req, socket, head) => {
       [claims.userId]
     );
     if (!rows[0]) {
-      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }
@@ -74,7 +74,7 @@ server.on('upgrade', async (req, socket, head) => {
       wss.emit('connection', ws, req);
     });
   } catch {
-    socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
     socket.destroy();
   }
 });
