@@ -11,7 +11,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.get('/stats', getProjectStats);
+router.get('/stats', requireManagerOrAdmin, getProjectStats);
 router.get('/', getAllProjects);
 router.get('/:id', validateId, authorizeProject('id'), getProjectById);
 router.post('/', requireManagerOrAdmin, createProject);
