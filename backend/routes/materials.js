@@ -5,7 +5,7 @@ import { validateId } from '../middleware/validate.js';
 
 const router = express.Router({ mergeParams: true });
 
-router.use(authenticate);
+router.use(authenticate, requireManagerOrAdmin);
 
 router.get('/summary', getMaterialSummary);
 router.get('/', getMaterialsByProject);
