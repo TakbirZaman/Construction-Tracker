@@ -7,9 +7,9 @@ const generateToken = (userId) =>
 
 export const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password)
-      return res.status(400).json({ error: 'Email and password are required' });
+    const { email, password } = req.body || {};
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password || email.length > 150 || password.length > 128)
+      return res.status(400).json({ error: 'A valid email and password are required' });
 
     const { rows } = await queryWithRetry(
       'SELECT * FROM users WHERE email = $1 AND is_active = true',
@@ -78,8 +78,8 @@ export const changePassword = async (req, res, next) => {
     if (!currentPassword || !newPassword)
       return res.status(400).json({ error: 'Current and new password are required' });
 
-    if (newPassword.length < 6)
-      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    if (typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 128)
+      return res.status(400).json({ error: 'New password must be between 12 and 128 characters' });
 
     const { rows } = await queryWithRetry('SELECT password FROM users WHERE id = $1', [req.user.id]);
 
