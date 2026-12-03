@@ -8,9 +8,11 @@ import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import jwt from 'jsonwebtoken';
 
 import { runMigrations, testConnection } from './db/index.js';
 import { logger, errorHandler, notFound } from './middleware/middleware.js';
+import { queryWithRetry } from './db/index.js';
 
 import authRoutes from './routes/auth.js';
 import usersRoutes from './routes/users.js';
@@ -20,12 +22,62 @@ import dashboardRoutes from './routes/dashboard.js';
 
 dotenv.config();
 
+const isProduction = process.env.NODE_ENV === 'production';
+const corsOrigins = (process.env.CORS_ORIGIN || (isProduction ? '' : 'http://localhost:3000,http://localhost:5173'))
+  .split(',').map((origin) => origin.trim()).filter(Boolean);
+if (isProduction && (!corsOrigins.length || corsOrigins.includes('*'))) {
+  throw new Error('Set exact trusted CORS_ORIGIN values before production startup.');
+}
+if (isProduction && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+  throw new Error('JWT_SECRET must contain at least 32 characters in production.');
+}
+
 const app = express();
 const server = createServer(app);
 
 // ─── WebSocket Server ─────────────────────────────────────────────────────────
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({
+  noServer: true,
+  handleProtocols: (protocols) => protocols.has('bearer') ? 'bearer' : false,
+});
 const clients = new Set();
+
+server.on('upgrade', async (req, socket, head) => {
+  try {
+    const requestUrl = new URL(req.url || '/', 'http://localhost');
+    const origin = req.headers.origin;
+    if (requestUrl.pathname !== '/ws' || !origin || !corsOrigins.includes(origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
+    const offered = String(req.headers['sec-websocket-protocol'] || '').split(',').map((item) => item.trim());
+    const bearerIndex = offered.indexOf('bearer');
+    const token = bearerIndex >= 0 ? offered[bearerIndex + 1] : null;
+    if (!token || token.length > 4096) {
+      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
+    const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    const { rows } = await queryWithRetry(
+      'SELECT id, name, email, role, is_active FROM users WHERE id = $1 AND is_active = true',
+      [claims.userId]
+    );
+    if (!rows[0]) {
+      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.user = rows[0];
+      wss.emit('connection', ws, req);
+    });
+  } catch {
+    socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy();
+  }
+});
 
 wss.on('connection', (ws) => {
   clients.add(ws);
@@ -113,21 +165,11 @@ const authLimiter = rateLimit({
 });
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
-const corsOrigins = [
-  'http://localhost:3000',
-  'http://localhost:5173',
-];
-if (process.env.CORS_ORIGIN) {
-  corsOrigins.push(process.env.CORS_ORIGIN);
-}
-if (process.env.RENDER_EXTERNAL_URL) {
-  corsOrigins.push(process.env.RENDER_EXTERNAL_URL);
-}
-
-const isProduction = process.env.NODE_ENV === 'production';
-
 app.use(cors({
-  origin: isProduction ? true : corsOrigins,
+  origin(origin, callback) {
+    if (!origin || corsOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS.'));
+  },
   credentials: true,
 }));
 app.use(express.json({ limit: '10mb' }));
