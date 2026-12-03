@@ -49,6 +49,10 @@ export const getTaskById = async (req, res, next) => {
     if (req.params.projectId) {
       sql += ' AND t.project_id = $2';
       params.push(req.params.projectId);
+      if (req.user.role === 'worker') {
+        sql += ' AND t.assigned_to = $3';
+        params.push(req.user.id);
+      }
     } else if (req.user.role === 'manager') {
       sql += ' AND (p.manager_id = $2 OR p.created_by = $2)';
       params.push(req.user.id);
