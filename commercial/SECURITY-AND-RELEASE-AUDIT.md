@@ -37,3 +37,10 @@ The WebSocket server accepts connections without visible authentication in the i
 ## Status
 
 **NOT READY FOR COMMERCIAL RELEASE** until production CORS, auth configuration, tenant authorization, and database lifecycle safeguards are verified. No application code was modified; this is an audit-only commit.
+
+
+## Remediation update — 2026-12-03
+
+The release-readiness branch now includes a code change that replaces production CORS origin reflection with an explicit `CORS_ORIGIN` allowlist. Production startup also fails fast if `DATABASE_URL`, `JWT_SECRET`, or `CORS_ORIGIN` is missing, and rejects the example JWT placeholder. Development localhost origins remain available only outside production. The environment example now documents these production requirements.
+
+**Verification pending:** automated tests and a production-like browser/API smoke test have not been run in this environment. Review the configured `CORS_ORIGIN` value before deployment. This change does not resolve project-level authorization or WebSocket authentication questions identified above.
