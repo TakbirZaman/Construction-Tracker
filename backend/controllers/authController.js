@@ -77,8 +77,8 @@ export const changePassword = async (req, res, next) => {
     if (!currentPassword || !newPassword)
       return res.status(400).json({ error: 'Current and new password are required' });
 
-    if (newPassword.length < 6)
-      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    if (newPassword.length < 12 || newPassword.length > 128)
+      return res.status(400).json({ error: 'New password must be between 12 and 128 characters' });
 
     const { rows } = await queryWithRetry('SELECT password FROM users WHERE id = $1', [req.user.id]);
 
