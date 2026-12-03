@@ -149,8 +149,8 @@ export const getProjectStats = async (req, res, next) => {
           ELSE 0
         END), 0) as avg_progress
       FROM projects
-      WHERE TRUE${joinedAccess.sql}
-    `, joinedAccess.params);
+      WHERE TRUE${access.sql}
+    `, access.params);
 
     const { rows: budgetByCategory } = await queryWithRetry(`
       SELECT
@@ -159,10 +159,10 @@ export const getProjectStats = async (req, res, next) => {
         SUM(actual_cost) as actual
       FROM budget_entries be
       JOIN projects p ON p.id = be.project_id
-      WHERE TRUE${access.sql}
+      WHERE TRUE${joinedAccess.sql}
       GROUP BY category
       ORDER BY planned DESC
-    `, access.params);
+    `, joinedAccess.params);
 
     const { rows: projectBudgets } = await queryWithRetry(`
       SELECT
@@ -171,11 +171,11 @@ export const getProjectStats = async (req, res, next) => {
         COALESCE(SUM(be.actual_cost), 0) as actual_cost
       FROM projects p
       LEFT JOIN budget_entries be ON p.id = be.project_id
-      WHERE TRUE${access.sql}
+      WHERE TRUE${joinedAccess.sql}
       GROUP BY p.id, p.name, p.budget
       ORDER BY p.budget DESC
       LIMIT 5
-    `, access.params);
+    `, joinedAccess.params);
 
     res.json({ ...stats[0], budgetByCategory, projectBudgets });
   } catch (err) { next(err); }
