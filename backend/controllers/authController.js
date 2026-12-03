@@ -30,13 +30,15 @@ export const login = async (req, res, next) => {
 
 export const register = async (req, res, next) => {
   try {
-    const { name, email, password, role = 'worker', avatar = '👷' } = req.body;
+    const { name, email, password, avatar = '👷' } = req.body || {};
 
     if (!name || !email || !password)
       return res.status(400).json({ error: 'Name, email and password are required' });
 
-    if (password.length < 6)
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || password.length < 12 || password.length > 128)
+      return res.status(400).json({ error: 'Password must be between 12 and 128 characters' });
+    if (typeof name !== 'string' || name.trim().length > 100 || typeof email !== 'string' || email.length > 150)
+      return res.status(400).json({ error: 'Invalid name or email' });
 
     // ── Check for duplicate email ──────────────────────────────────────────
     const { rows: existing } = await queryWithRetry(
@@ -52,7 +54,7 @@ export const register = async (req, res, next) => {
       `INSERT INTO users (name, email, password, role, avatar)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, name, email, role, avatar, is_active, created_at`,
-      [name.trim(), email.toLowerCase().trim(), hashed, role, avatar]
+      [name.trim(), email.toLowerCase().trim(), hashed, 'worker', typeof avatar === 'string' ? avatar.slice(0, 10) : '👷']
     );
 
     const token = generateToken(rows[0].id);
