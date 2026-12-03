@@ -28,8 +28,8 @@ const corsOrigins = (process.env.CORS_ORIGIN || (isProduction ? '' : 'http://loc
 if (isProduction && (!corsOrigins.length || corsOrigins.includes('*'))) {
   throw new Error('Set exact trusted CORS_ORIGIN values before production startup.');
 }
-if (isProduction && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
-  throw new Error('JWT_SECRET must contain at least 32 characters in production.');
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error('JWT_SECRET must contain at least 32 characters in every environment.');
 }
 
 const app = express();
