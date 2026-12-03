@@ -49,6 +49,15 @@ export const WSProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
+    const handleAuthChange = () => {
+      if (wsRef.current) wsRef.current.close(4001, 'Session changed');
+      else connect();
+    };
+    window.addEventListener('auth:changed', handleAuthChange);
+    return () => window.removeEventListener('auth:changed', handleAuthChange);
+  }, [connect]);
+
+  useEffect(() => {
     connect();
     const pingInterval = setInterval(() => {
       if (wsRef.current?.readyState === WebSocket.OPEN) {
