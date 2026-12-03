@@ -173,10 +173,10 @@ export const getMyTasks = async (req, res, next) => {
       `SELECT t.*, p.name as project_name, u.name as assignee_name, u.avatar as assignee_avatar
        FROM tasks t JOIN projects p ON t.project_id = p.id
        LEFT JOIN users u ON t.assigned_to = u.id
-       WHERE t.assigned_to = $1
+       WHERE t.assigned_to = $1 AND ($2::integer IS NULL OR t.project_id = $2)
        ORDER BY CASE t.priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,
          t.due_date ASC NULLS LAST`,
-      [req.user.id]
+      [req.user.id, req.params.projectId ? Number(req.params.projectId) : null]
     );
     res.json(rows);
   } catch (err) { next(err); }
