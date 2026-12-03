@@ -125,14 +125,16 @@ const authLimiter = rateLimit({
 });
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
-const corsOrigins = [
-  'http://localhost:3000',
-  'http://localhost:5173',
-];
+// Production must use only explicitly configured frontend origins.
+// Localhost and Render's backend URL are development conveniences, not trusted
+// production browser origins.
+const corsOrigins = isProduction
+  ? []
+  : ['http://localhost:3000', 'http://localhost:5173'];
 if (process.env.CORS_ORIGIN) {
   corsOrigins.push(process.env.CORS_ORIGIN);
 }
-if (process.env.RENDER_EXTERNAL_URL) {
+if (!isProduction && process.env.RENDER_EXTERNAL_URL) {
   corsOrigins.push(process.env.RENDER_EXTERNAL_URL);
 }
 
