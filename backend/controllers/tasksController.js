@@ -12,17 +12,21 @@ async function canAccessProject(projectId, user) {
 
 export const getTasksByProject = async (req, res, next) => {
   try {
-    if (!(await canAccessProject(req.params.projectId, req.user))) return res.status(404).json({ error: 'Project not found' });
+    const projectId = req.params.projectId || null;
+    if (projectId && !(await canAccessProject(projectId, req.user))) return res.status(404).json({ error: 'Project not found' });
     let query = `
       SELECT t.*, u.name as assignee_name, u.avatar as assignee_avatar
       FROM tasks t
       LEFT JOIN users u ON t.assigned_to = u.id
-      WHERE t.project_id = $1
+      WHERE ($1::integer IS NULL OR t.project_id = $1)
     `;
-    const params = [req.params.projectId];
+    const params = [projectId];
 
     if (req.user.role === 'worker') {
       query += ` AND t.assigned_to = $2`;
+      params.push(req.user.id);
+    } else if (req.user.role === 'manager') {
+      query += ` AND EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND (p.manager_id = $2 OR p.created_by = $2))`;
       params.push(req.user.id);
     }
 
