@@ -38,6 +38,7 @@ const server = createServer(app);
 // ─── WebSocket Server ─────────────────────────────────────────────────────────
 const wss = new WebSocketServer({
   noServer: true,
+  maxPayload: 1024,
   handleProtocols: (protocols) => protocols.has('bearer') ? 'bearer' : false,
 });
 const clients = new Set();
@@ -60,6 +61,11 @@ server.on('upgrade', async (req, socket, head) => {
       return;
     }
     const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) {
+      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
     const { rows } = await queryWithRetry(
       'SELECT id, name, email, role, is_active FROM users WHERE id = $1 AND is_active = true',
       [claims.userId]
@@ -71,6 +77,7 @@ server.on('upgrade', async (req, socket, head) => {
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.user = rows[0];
+      ws.authExpiresAt = claims.exp * 1000;
       wss.emit('connection', ws, req);
     });
   } catch {
@@ -112,6 +119,10 @@ wss.on('connection', (ws) => {
 // Heartbeat interval
 const heartbeat = setInterval(() => {
   wss.clients.forEach((ws) => {
+    if (ws.authExpiresAt && Date.now() >= ws.authExpiresAt) {
+      ws.close(4001, 'Session expired');
+      return;
+    }
     if (!ws.isAlive) return ws.terminate();
     ws.isAlive = false;
     ws.ping();
