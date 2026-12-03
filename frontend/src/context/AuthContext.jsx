@@ -11,8 +11,14 @@ export const AuthProvider = ({ children }) => {
     const token = localStorage.getItem('ct_token');
     const savedUser = localStorage.getItem('ct_user');
     if (token && savedUser) {
-      setUser(JSON.parse(savedUser));
-      // Verify token is still valid
+      try {
+        setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem('ct_token');
+        localStorage.removeItem('ct_user');
+        setLoading(false);
+        return;
+      }
       authAPI.me().then(({ data }) => {
         setUser(data.user);
         localStorage.setItem('ct_user', JSON.stringify(data.user));
