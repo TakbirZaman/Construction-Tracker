@@ -43,9 +43,9 @@ export const getTaskById = async (req, res, next) => {
       `SELECT t.*, u.name as assignee_name, u.avatar as assignee_avatar
        FROM tasks t LEFT JOIN users u ON t.assigned_to = u.id
        JOIN projects p ON p.id = t.project_id
-       WHERE t.id = $1 AND t.project_id = $2
+       WHERE t.id = $1 AND ($2::int IS NULL OR t.project_id = $2)
          AND ($3 <> 'worker' OR t.assigned_to = $4)`,
-      [req.params.id, req.params.projectId, req.user.role, req.user.id]
+      [req.params.id, req.params.projectId || null, req.user.role, req.user.id]
     );
     if (!rows[0] || !(await canAccessProject(rows[0].project_id, req.user)) || (req.user.role === 'worker' && rows[0].assigned_to !== req.user.id)) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
@@ -80,7 +80,7 @@ export const updateTask = async (req, res, next) => {
     // Workers can only update status, progress, notes
     const { rows: existingRows } = await queryWithRetry('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     const existing = existingRows[0];
-    if (!existing || !(await canAccessProject(existing.project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
+    if (!existing || (req.params.projectId && Number(existing.project_id) !== Number(req.params.projectId)) || !(await canAccessProject(existing.project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
     if (req.user.role === 'worker') {
       if (existing.assigned_to !== req.user.id) return res.status(403).json({ error: 'Not authorized to update this task' });
       title = description = priority = assigned_to = due_date = undefined;
@@ -102,7 +102,7 @@ export const updateTask = async (req, res, next) => {
         notes = COALESCE($8, notes),
         updated_at = NOW()
        WHERE id = $9 AND project_id = $10 RETURNING *`,
-      [title, description, status, priority, progress, assigned_to || null, due_date || null, notes, req.params.id, req.params.projectId]
+      [title, description, status, priority, progress, assigned_to || null, due_date || null, notes, req.params.id, existing.project_id]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
@@ -112,8 +112,8 @@ export const updateTask = async (req, res, next) => {
 export const deleteTask = async (req, res, next) => {
   try {
     const { rows: existing } = await queryWithRetry('SELECT project_id FROM tasks WHERE id = $1', [req.params.id]);
-    if (!existing[0] || !(await canAccessProject(existing[0].project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
-    const { rows } = await queryWithRetry('DELETE FROM tasks WHERE id = $1 AND project_id = $2 RETURNING id', [req.params.id, req.params.projectId]);
+    if (!existing[0] || (req.params.projectId && Number(existing[0].project_id) !== Number(req.params.projectId)) || !(await canAccessProject(existing[0].project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
+    const { rows } = await queryWithRetry('DELETE FROM tasks WHERE id = $1 AND project_id = $2 RETURNING id', [req.params.id, existing[0].project_id]);
     if (!rows[0]) return res.status(404).json({ error: 'Task not found' });
     res.json({ message: 'Task deleted successfully' });
   } catch (err) { next(err); }
