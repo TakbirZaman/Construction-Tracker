@@ -1,7 +1,18 @@
 import { queryWithRetry } from '../db/index.js';
 
+async function canAccessProject(projectId, user) {
+  let sql = 'SELECT id FROM projects p WHERE p.id = $1';
+  const params = [projectId];
+  if (user.role === 'manager') { sql += ' AND (p.manager_id = $2 OR p.created_by = $2)'; params.push(user.id); }
+  else if (user.role === 'worker') { sql += ' AND EXISTS (SELECT 1 FROM tasks t WHERE t.project_id = p.id AND t.assigned_to = $2)'; params.push(user.id); }
+  const result = await queryWithRetry(sql, params);
+  return Boolean(result.rows[0]);
+}
+
+
 export const getTasksByProject = async (req, res, next) => {
   try {
+    if (!(await canAccessProject(req.params.projectId, req.user))) return res.status(404).json({ error: 'Project not found' });
     let query = `
       SELECT t.*, u.name as assignee_name, u.avatar as assignee_avatar
       FROM tasks t
@@ -31,10 +42,11 @@ export const getTaskById = async (req, res, next) => {
     const { rows } = await queryWithRetry(
       `SELECT t.*, u.name as assignee_name, u.avatar as assignee_avatar
        FROM tasks t LEFT JOIN users u ON t.assigned_to = u.id
+       JOIN projects p ON p.id = t.project_id
        WHERE t.id = $1`,
       [req.params.id]
     );
-    if (!rows[0]) return res.status(404).json({ error: 'Task not found' });
+    if (!rows[0] || !(await canAccessProject(rows[0].project_id, req.user)) || (req.user.role === 'worker' && rows[0].assigned_to !== req.user.id)) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
   } catch (err) { next(err); }
 };
@@ -46,6 +58,7 @@ export const createTask = async (req, res, next) => {
     if (!title) return res.status(400).json({ error: 'Task title is required' });
 
     const pid = req.params.projectId || project_id;
+    if (!pid || !(await canAccessProject(pid, req.user))) return res.status(404).json({ error: 'Project not found' });
 
     // Auto-set progress based on status
     const progress = status === 'completed' ? 100 : status === 'pending' ? 0 : 0;
@@ -64,12 +77,12 @@ export const updateTask = async (req, res, next) => {
     let { title, description, status, priority, progress, assigned_to, due_date, notes } = req.body;
 
     // Workers can only update status, progress, notes
+    const { rows: existingRows } = await queryWithRetry('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
+    const existing = existingRows[0];
+    if (!existing || !(await canAccessProject(existing.project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
     if (req.user.role === 'worker') {
-      const { rows: existing } = await queryWithRetry(
-        'SELECT * FROM tasks WHERE id = $1 AND assigned_to = $2',
-        [req.params.id, req.user.id]
-      );
-      if (!existing[0]) return res.status(403).json({ error: 'Not authorized to update this task' });
+      if (existing.assigned_to !== req.user.id) return res.status(403).json({ error: 'Not authorized to update this task' });
+      title = description = priority = assigned_to = due_date = undefined;
     }
 
     // Auto-rules
@@ -97,6 +110,8 @@ export const updateTask = async (req, res, next) => {
 
 export const deleteTask = async (req, res, next) => {
   try {
+    const { rows: existing } = await queryWithRetry('SELECT project_id FROM tasks WHERE id = $1', [req.params.id]);
+    if (!existing[0] || !(await canAccessProject(existing[0].project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
     const { rows } = await queryWithRetry('DELETE FROM tasks WHERE id = $1 RETURNING id', [req.params.id]);
     if (!rows[0]) return res.status(404).json({ error: 'Task not found' });
     res.json({ message: 'Task deleted successfully' });
