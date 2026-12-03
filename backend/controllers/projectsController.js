@@ -81,7 +81,7 @@ export const createProject = async (req, res, next) => {
     const { rows } = await queryWithRetry(
       `INSERT INTO projects (name, description, status, budget, start_date, end_date, location, manager_id, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-      [name, description, status, budget, start_date || null, end_date || null, location, manager_id || null, req.user.id]
+      [name, description, status, budget, start_date || null, end_date || null, location, req.user.role === 'manager' ? req.user.id : (manager_id || null), req.user.id]
     );
     res.status(201).json(rows[0]);
   } catch (err) { next(err); }
@@ -102,7 +102,7 @@ export const updateProject = async (req, res, next) => {
         manager_id = COALESCE($8, manager_id),
         updated_at = NOW()
        WHERE id = $9 RETURNING *`,
-      [name, description, status, budget, start_date || null, end_date || null, location, manager_id || null, req.params.id]
+      [name, description, status, budget, start_date || null, end_date || null, location, req.user.role === 'manager' ? req.user.id : (manager_id || null), req.params.id]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Project not found' });
     res.json(rows[0]);
@@ -119,44 +119,46 @@ export const deleteProject = async (req, res, next) => {
 
 export const getProjectStats = async (req, res, next) => {
   try {
+    let scope = '';
+    const params = [];
+    if (req.user.role === 'manager') {
+      scope = ' WHERE (p.manager_id = $1 OR p.created_by = $1)';
+      params.push(req.user.id);
+    } else if (req.user.role === 'worker') {
+      scope = ' WHERE EXISTS (SELECT 1 FROM tasks assigned WHERE assigned.project_id = p.id AND assigned.assigned_to = $1)';
+      params.push(req.user.id);
+    }
+
     const { rows: stats } = await queryWithRetry(`
       SELECT
         COUNT(*) as total_projects,
-        COUNT(CASE WHEN status = 'active' THEN 1 END) as active_projects,
-        COUNT(CASE WHEN status = 'completed' THEN 1 END) as completed_projects,
-        COUNT(CASE WHEN status = 'planning' THEN 1 END) as planning_projects,
-        COUNT(CASE WHEN status = 'on_hold' THEN 1 END) as on_hold_projects,
-        COALESCE(SUM(budget), 0) as total_budget,
-        COALESCE(AVG(CASE
-          WHEN (SELECT COUNT(*) FROM tasks WHERE project_id = projects.id) > 0
-          THEN (SELECT COUNT(*) FROM tasks WHERE project_id = projects.id AND status = 'completed')::numeric /
-               (SELECT COUNT(*) FROM tasks WHERE project_id = projects.id)::numeric * 100
-          ELSE 0
-        END), 0) as avg_progress
-      FROM projects
-    `);
+        COUNT(CASE WHEN p.status = 'active' THEN 1 END) as active_projects,
+        COUNT(CASE WHEN p.status = 'completed' THEN 1 END) as completed_projects,
+        COUNT(CASE WHEN p.status = 'planning' THEN 1 END) as planning_projects,
+        COUNT(CASE WHEN p.status = 'on_hold' THEN 1 END) as on_hold_projects,
+        COALESCE(SUM(p.budget), 0) as total_budget
+      FROM projects p${scope}
+    `, params);
 
+    const joinScope = scope ? scope.replace(' WHERE ', ' WHERE ') : '';
     const { rows: budgetByCategory } = await queryWithRetry(`
-      SELECT
-        category,
-        SUM(planned_cost) as planned,
-        SUM(actual_cost) as actual
-      FROM budget_entries
-      GROUP BY category
+      SELECT be.category, SUM(be.planned_cost) as planned, SUM(be.actual_cost) as actual
+      FROM budget_entries be
+      JOIN projects p ON p.id = be.project_id
+      ${scope}
+      GROUP BY be.category
       ORDER BY planned DESC
-    `);
+    `, params);
 
     const { rows: projectBudgets } = await queryWithRetry(`
-      SELECT
-        p.name,
-        p.budget,
-        COALESCE(SUM(be.actual_cost), 0) as actual_cost
+      SELECT p.name, p.budget, COALESCE(SUM(be.actual_cost), 0) as actual_cost
       FROM projects p
       LEFT JOIN budget_entries be ON p.id = be.project_id
+      ${scope}
       GROUP BY p.id, p.name, p.budget
       ORDER BY p.budget DESC
       LIMIT 5
-    `);
+    `, params);
 
     res.json({ ...stats[0], budgetByCategory, projectBudgets });
   } catch (err) { next(err); }
