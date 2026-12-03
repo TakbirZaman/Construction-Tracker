@@ -43,8 +43,9 @@ export const getTaskById = async (req, res, next) => {
       `SELECT t.*, u.name as assignee_name, u.avatar as assignee_avatar
        FROM tasks t LEFT JOIN users u ON t.assigned_to = u.id
        JOIN projects p ON p.id = t.project_id
-       WHERE t.id = $1`,
-      [req.params.id]
+       WHERE t.id = $1 AND t.project_id = $2
+         AND ($3 <> 'worker' OR t.assigned_to = $4)`,
+      [req.params.id, req.params.projectId, req.user.role, req.user.id]
     );
     if (!rows[0] || !(await canAccessProject(rows[0].project_id, req.user)) || (req.user.role === 'worker' && rows[0].assigned_to !== req.user.id)) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
@@ -100,8 +101,8 @@ export const updateTask = async (req, res, next) => {
         due_date = COALESCE($7, due_date),
         notes = COALESCE($8, notes),
         updated_at = NOW()
-       WHERE id = $9 RETURNING *`,
-      [title, description, status, priority, progress, assigned_to || null, due_date || null, notes, req.params.id]
+       WHERE id = $9 AND project_id = $10 RETURNING *`,
+      [title, description, status, priority, progress, assigned_to || null, due_date || null, notes, req.params.id, req.params.projectId]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
@@ -112,7 +113,7 @@ export const deleteTask = async (req, res, next) => {
   try {
     const { rows: existing } = await queryWithRetry('SELECT project_id FROM tasks WHERE id = $1', [req.params.id]);
     if (!existing[0] || !(await canAccessProject(existing[0].project_id, req.user))) return res.status(404).json({ error: 'Task not found' });
-    const { rows } = await queryWithRetry('DELETE FROM tasks WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await queryWithRetry('DELETE FROM tasks WHERE id = $1 AND project_id = $2 RETURNING id', [req.params.id, req.params.projectId]);
     if (!rows[0]) return res.status(404).json({ error: 'Task not found' });
     res.json({ message: 'Task deleted successfully' });
   } catch (err) { next(err); }
@@ -126,10 +127,11 @@ export const getMyTasks = async (req, res, next) => {
        JOIN projects p ON t.project_id = p.id
        LEFT JOIN users u ON t.assigned_to = u.id
        WHERE t.assigned_to = $1
+         AND ($2::int IS NULL OR t.project_id = $2)
        ORDER BY
          CASE t.priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,
          t.due_date ASC NULLS LAST`,
-      [req.user.id]
+      [req.user.id, req.params.projectId || null]
     );
     res.json(rows);
   } catch (err) { next(err); }
